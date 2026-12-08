@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build output
+dist/
+build/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+.vscode/
+.idea/
+
+# Python (ai-service)
+ai-service/.venv/
+ai-service/__pycache__/
+ai-service/app/**/__pycache__/
+*.pyc
+
+# Uploads from the dev server
+server/uploads/
+
+# Claude Code local
+.claude/

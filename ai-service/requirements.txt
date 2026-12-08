@@ -1,0 +1,18 @@
+# DisasterAid AI — inference service
+# Minimal, CPU-only. Image classifier deps are optional and heavy.
+fastapi==0.115.4
+uvicorn[standard]==0.32.0
+pydantic==2.9.2
+python-multipart==0.0.17
+
+# Text embeddings — small (MiniLM, ~90MB)
+sentence-transformers==3.2.1
+
+# OPTIONAL image classification via CLIP — ~600MB extra on first boot.
+# Uncomment to enable, and the /analyze endpoint will also use images.
+# open-clip-torch==2.26.1
+# torchvision==0.20.0
+# Pillow==10.4.0
+
+# Perceptual image hash for duplicate detection (image-side), optional
+# ImageHash==4.3.1
