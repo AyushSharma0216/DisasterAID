@@ -70,9 +70,28 @@ router.get('/queue', async (req, res) => {
 })
 
 router.get('/:ref', async (req, res) => {
-  const r = await EmergencyReport.findOne({ ref: req.params.ref }).lean()
+  const r = await EmergencyReport.findOne({ ref: req.params.ref })
+    .populate('reporterId', 'name email phoneNumber region status warnings createdAt lastLoginAt')
+    .lean()
   if (!r) return res.status(404).json({ error: 'not_found' })
-  res.json({ incident: r })
+  // Flatten the populated reporter into a plain object so the UI can read it
+  // without caring about mongoose populate shape.
+  let reporter = null
+  if (r.reporterId && typeof r.reporterId === 'object') {
+    reporter = {
+      id: String(r.reporterId._id),
+      name: r.reporterId.name,
+      email: r.reporterId.email,
+      phoneNumber: r.reporterId.phoneNumber || '',
+      region: r.reporterId.region || '',
+      status: r.reporterId.status,
+      warningCount: (r.reporterId.warnings || []).length,
+      memberSince: r.reporterId.createdAt,
+      lastLoginAt: r.reporterId.lastLoginAt,
+    }
+    r.reporterId = reporter.id  // keep legacy string id for existing clients
+  }
+  res.json({ incident: r, reporter })
 })
 
 router.patch('/:ref/verify', async (req, res) => {

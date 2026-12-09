@@ -4,6 +4,7 @@ import { ArrowRight, Search } from 'lucide-react'
 import SeverityMeter from '../../components/common/SeverityMeter.jsx'
 import IncidentRef from '../../components/common/IncidentRef.jsx'
 import SosBadge from '../../components/common/SosBadge.jsx'
+import TrustFlag from '../../components/common/TrustFlag.jsx'
 import { Empty, RowSkeleton } from '../../components/common/StateFrames.jsx'
 import { incidentsApi } from '../../services/incidentsApi.js'
 
@@ -66,12 +67,20 @@ function Row({ r }) {
     <Link to={`/command/incidents/${r.ref}`} className="block px-5 py-3 hover:bg-elev/50 transition-colors">
       <div className="grid md:grid-cols-[1fr_200px_120px_90px_110px_40px] gap-4 items-center">
         <div className="min-w-0">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <span className="capitalize text-[13.5px] text-ink truncate">{r.category}</span>
             <IncidentRef value={r.ref.replace(/^EMR-\d{4}-/, '')} kind="EMR" />
             <SosBadge submittedVia={r.submittedVia} size="xs" />
+            <TrustFlag trust={r.aiAnalysis?.trust} variant="chip" />
           </div>
-          <div className="mt-1 coord truncate">{r.description?.slice(0, 80) || '—'}</div>
+          {r.aiAnalysis?.trust && r.aiAnalysis.trust.verdict !== 'genuine' && r.aiAnalysis.trust.reasons?.[0] ? (
+            <div className="mt-1 text-[11.5px] text-ink-mut truncate">
+              <span className={r.aiAnalysis.trust.verdict === 'likely_fake' ? 'text-critical' : 'text-medium'}>Why:</span>{' '}
+              {r.aiAnalysis.trust.reasons[0]}
+            </div>
+          ) : (
+            <div className="mt-1 coord truncate">{r.description?.slice(0, 80) || '—'}</div>
+          )}
         </div>
         <div className="coord truncate md:text-ink-mut">{r.address || '—'}</div>
         <div className="font-mono text-[10.5px] tracking-widest uppercase text-ink-mut">{r.status}</div>

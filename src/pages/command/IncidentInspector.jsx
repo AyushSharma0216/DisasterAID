@@ -4,13 +4,16 @@ import { useState as useReactState } from 'react'
 import {
   ArrowLeft, Hash, CheckCircle2, X, Sliders, UserCog,
   Image as ImageIcon, ShieldAlert, AlertTriangle, ShieldOff, Loader2,
+  Mail, Phone, UserCircle, ExternalLink,
 } from 'lucide-react'
 import { api } from '../../services/apiClient.js'
 import { pushToast } from '../../components/common/ToastHost.jsx'
 import SeverityMeter from '../../components/common/SeverityMeter.jsx'
 import SosBadge from '../../components/common/SosBadge.jsx'
+import TrustFlag from '../../components/common/TrustFlag.jsx'
 import CoordinateLabel from '../../components/common/CoordinateLabel.jsx'
 import OpsMap from '../../components/command/OpsMap.jsx'
+import UserDetailDrawer from '../../components/command/UserDetailDrawer.jsx'
 import { Loading } from '../../components/common/StateFrames.jsx'
 import { incidentsApi } from '../../services/incidentsApi.js'
 import { useSocket, useSocketEvent } from '../../services/socket.js'
@@ -21,12 +24,14 @@ const STAT = ['submitted','analyzed','verified','assigned','in_progress','resolv
 export default function IncidentInspector() {
   const { ref } = useParams()
   const [inc, setInc] = useState(null)
+  const [reporter, setReporter] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
+  const [drawerId, setDrawerId] = useState(null)
 
   useEffect(() => {
-    setInc(null); setErr(null)
-    incidentsApi.byRef(ref).then(d => setInc(d.incident)).catch(e => setErr(e.message))
+    setInc(null); setReporter(null); setErr(null)
+    incidentsApi.byRef(ref).then(d => { setInc(d.incident); setReporter(d.reporter || null) }).catch(e => setErr(e.message))
   }, [ref])
 
   // Watch this incident for live updates from anywhere else.
@@ -112,42 +117,7 @@ export default function IncidentInspector() {
       </div>
 
       {/* Fake-report banner (above everything else when flagged) */}
-      {ai.trust && ai.trust.verdict !== 'genuine' && (
-        <div className={`mt-6 panel p-5 border ${
-          ai.trust.verdict === 'likely_fake'
-            ? 'border-critical/60 bg-critical/8'
-            : 'border-medium/60 bg-medium/8'
-        }`}>
-          <div className="flex items-start gap-3">
-            {ai.trust.verdict === 'likely_fake'
-              ? <ShieldAlert className="w-5 h-5 text-critical shrink-0 mt-0.5" />
-              : <AlertTriangle className="w-5 h-5 text-medium shrink-0 mt-0.5" />}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className={`label ${ai.trust.verdict === 'likely_fake' ? 'text-critical' : 'text-medium'}`}>
-                  {ai.trust.verdict === 'likely_fake' ? 'Likely fake report' : 'Suspicious — needs human review'}
-                </span>
-                <span className="font-mono text-[10px] tracking-widest text-ink-faint">
-                  {Math.round((ai.trust.confidence || 0) * 100)}% · GEMINI
-                </span>
-              </div>
-              {ai.trust.reasons?.length > 0 && (
-                <ul className="mt-2 space-y-1 text-[13px] text-ink">
-                  {ai.trust.reasons.map((r, i) => (
-                    <li key={i} className="flex gap-2">
-                      <span className={ai.trust.verdict === 'likely_fake' ? 'text-critical' : 'text-medium'}>·</span>
-                      {r}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="mt-3 text-[11.5px] text-ink-mut">
-                Priority was automatically dampened. If this is genuine after your review, use Override to restore the score.
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <TrustFlag trust={ai.trust} variant="panel" className="mt-6" />
 
       <div className="mt-6 grid lg:grid-cols-[1.4fr_1fr] gap-5">
         {/* LEFT — AI + overrides + description */}
@@ -214,14 +184,64 @@ export default function IncidentInspector() {
                     centre={[inc.location?.coordinates?.[1], inc.location?.coordinates?.[0]]} showHazard={false} />
           </div>
 
+          {reporter && (
+            <div className="panel p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="label text-ink-faint">Reporter</div>
+                  <div className="mt-1 text-[16px] text-ink font-medium truncate">{reporter.name}</div>
+                  <div className={`inline-block mt-1 font-mono text-[9.5px] tracking-widest uppercase px-1.5 py-0.5 rounded-[2px] border ${
+                    reporter.status === 'suspended' ? 'border-critical/60 text-critical bg-critical/8'
+                                                    : reporter.warningCount > 0 ? 'border-medium/60 text-medium bg-medium/8'
+                                                    : 'border-resolved/60 text-resolved bg-resolved/8'}`}>
+                    {reporter.status} · {reporter.warningCount} warnings
+                  </div>
+                </div>
+                <button
+                  onClick={() => setDrawerId(reporter.id)}
+                  className="btn-ghost !h-8 !px-2.5 !text-[11.5px] shrink-0"
+                  title="Open full citizen file">
+                  <UserCircle className="w-3.5 h-3.5" /> Full profile
+                  <ExternalLink className="w-3 h-3 ml-0.5 text-ink-faint" />
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-2 text-[12.5px]">
+                <a href={`mailto:${reporter.email}?subject=DisasterAid%20report%20${inc.ref}`}
+                   className="flex items-center gap-2 text-ink hover:text-high">
+                  <Mail className="w-3.5 h-3.5 text-ink-faint" />
+                  <span className="truncate">{reporter.email}</span>
+                </a>
+                {reporter.phoneNumber ? (
+                  <a href={`tel:${reporter.phoneNumber}`}
+                     className="flex items-center gap-2 text-ink hover:text-high">
+                    <Phone className="w-3.5 h-3.5 text-ink-faint" />
+                    <span>{reporter.phoneNumber}</span>
+                    <span className="coord ml-auto">tap to call</span>
+                  </a>
+                ) : (
+                  <div className="flex items-center gap-2 text-ink-faint">
+                    <Phone className="w-3.5 h-3.5" /> No phone on file
+                  </div>
+                )}
+                {reporter.region && (
+                  <div className="coord">Region · {reporter.region}</div>
+                )}
+                {reporter.memberSince && (
+                  <div className="coord">Member since {new Date(reporter.memberSince).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</div>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="panel p-5">
             <div className="label text-ink-faint">Status history</div>
             <ol className="mt-4 relative pl-6">
               <span className="absolute left-[9px] top-2 bottom-2 w-px bg-hair" />
               {(inc.statusHistory || []).map((s, i) => (
-                <li key={i} className="relative py-2.5 pl-2">
-                  <span className="absolute -left-[0px] top-[14px] w-4 h-4 rounded-full grid place-items-center bg-base">
-                    <span className="w-2 h-2 rounded-full bg-high" />
+                <li key={i} className="relative py-2.5 pl-5">
+                  <span className="absolute -left-[3px] top-[14px] w-3 h-3 rounded-full grid place-items-center bg-base ring-2 ring-base">
+                    <span className="w-1.5 h-1.5 rounded-full bg-high" />
                   </span>
                   <div className="text-[12.5px] text-ink capitalize">{s.status}</div>
                   <div className="coord mt-0.5">{new Date(s.at).toLocaleString('en-IN', { hour12: false })}</div>
@@ -239,6 +259,13 @@ export default function IncidentInspector() {
           )}
         </aside>
       </div>
+
+      {drawerId && (
+        <UserDetailDrawer
+          id={drawerId}
+          onClose={() => setDrawerId(null)}
+        />
+      )}
     </div>
   )
 }

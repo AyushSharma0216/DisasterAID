@@ -6,6 +6,7 @@ class AnalyzeRequest(BaseModel):
     hinted_category: Optional[str] = None
     hinted_severity: Optional[str] = ""
     image_urls: List[str] = Field(default_factory=list)
+    address: Optional[str] = None     # human-readable address for the summary
 
 class TrustVerdict(BaseModel):
     verdict: str                      # "genuine" | "suspicious" | "likely_fake"

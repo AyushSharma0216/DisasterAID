@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Header
 from ..schemas import AnalyzeRequest, AnalyzeResponse
 from ..config import settings
-from ..services import text_classifier, clip_classifier, gemini_client, fake_detector
+from ..services import text_classifier, clip_classifier, gemini_client, fake_detector, severity_judge
 from ..services.priority import priority_score
 from ..services.summariser import summarise
 
@@ -31,9 +31,21 @@ _KEYWORDS = [
 def analyze(req: AnalyzeRequest):
     text = (req.description or "").strip()
 
-    # Text classification
+    # Text classification — category stays MiniLM, severity goes through Gemini
+    # when available (it actually reads modifiers like "small" / "under control").
     cat, cat_conf = text_classifier.classify_category(text, hinted=req.hinted_category)
-    sev, sev_conf = text_classifier.classify_severity(text, hinted=req.hinted_severity)
+
+    sev_judgment = severity_judge.judge_severity(
+        description=text,
+        category=req.hinted_category or cat,
+        reporter_hint=req.hinted_severity,
+    )
+    if sev_judgment:
+        sev, sev_conf = sev_judgment["severity"], sev_judgment["confidence"]
+        urgent_flag = sev_judgment["urgent_flag"]
+    else:
+        sev, sev_conf = text_classifier.classify_severity(text, hinted=req.hinted_severity)
+        urgent_flag = False
 
     # Optional image classification — if CLIP is installed AND images are attached,
     # merge its vote into the category decision.
@@ -92,14 +104,20 @@ def analyze(req: AnalyzeRequest):
 
     # If fake-detector says likely_fake, dampen the priority score so it doesn't
     # jump the queue. Authority still sees it, just not at the top.
-    base_score = priority_score(sev, keyword_hits=len(kw_out), media_count=len(req.image_urls), image_boost=used_image)
+    base_score = priority_score(
+        sev,
+        keyword_hits=len(kw_out),
+        media_count=len(req.image_urls),
+        image_boost=used_image,
+        urgent_flag=urgent_flag,
+    )
     if trust and trust["verdict"] == "likely_fake":
-        base_score = max(10, int(base_score * 0.35))
+        base_score = max(5, int(base_score * 0.35))
     elif trust and trust["verdict"] == "suspicious":
-        base_score = max(20, int(base_score * 0.7))
+        base_score = max(15, int(base_score * 0.7))
     score = base_score
 
-    summary, summary_version = summarise([text], category=cat, severity=sev, location=None)
+    summary, summary_version = summarise([text], category=cat, severity=sev, location=req.address)
 
     parts = [settings.model_version]
     if used_image and not used_gemini_vision:
@@ -110,6 +128,8 @@ def analyze(req: AnalyzeRequest):
         parts.append("gemini-sum")
     elif summary_version == "claude-haiku-4-5":
         parts.append("claude-sum")
+    if sev_judgment:
+        parts.append("gemini-sev")
     if trust:
         parts.append("gemini-trust")
     mv = "+".join(parts)

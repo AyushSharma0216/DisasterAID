@@ -62,15 +62,29 @@ export default function OpsMap({
             >
               <Popup>
                 <div className="min-w-[200px]">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <div className="label !text-ink-faint">{r.ref}</div>
                     {r.submittedVia === 'sos' && (
                       <span className="font-mono text-[9.5px] px-1.5 py-0.5 bg-critical/15 border border-critical/50 text-critical rounded-[2px]">SOS</span>
+                    )}
+                    {r.aiAnalysis?.trust && r.aiAnalysis.trust.verdict !== 'genuine' && (
+                      <span className={`font-mono text-[9.5px] px-1.5 py-0.5 rounded-[2px] border ${
+                        r.aiAnalysis.trust.verdict === 'likely_fake'
+                          ? 'bg-critical/15 border-critical/50 text-critical'
+                          : 'bg-medium/15 border-medium/50 text-medium'}`}>
+                        {r.aiAnalysis.trust.verdict === 'likely_fake' ? 'FAKE' : 'SUSPECT'}
+                      </span>
                     )}
                   </div>
                   <div className="text-[13px] mt-0.5 capitalize">{r.category} · {sev}</div>
                   <div className="text-[11px] opacity-80 mt-1">{r.address || '—'}</div>
                   <div className="mt-2 text-[11px]"><b>Priority {r.aiAnalysis?.priorityScore ?? '—'}</b> · {r.status}</div>
+                  {r.aiAnalysis?.trust?.reasons?.[0] && (
+                    <div className={`mt-2 pt-2 border-t text-[11px] leading-snug ${
+                      r.aiAnalysis.trust.verdict === 'likely_fake' ? 'border-critical/30 text-critical' : 'border-medium/30 text-medium'}`}>
+                      Why: <span className="text-ink opacity-90">{r.aiAnalysis.trust.reasons[0]}</span>
+                    </div>
+                  )}
                 </div>
               </Popup>
             </Marker>

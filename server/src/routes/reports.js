@@ -43,6 +43,7 @@ router.post('/', requireAuth, requireRole('citizen','admin'), requireDb, validat
     hintedCategory: b.category,
     hintedSeverity: b.reporterSeverityHint,
     imageUrls: b.media.filter(m => m.kind === 'image').map(m => m.url),
+    address: b.address,
   })
 
   // Nearby same-category count for context (independent of AI service)

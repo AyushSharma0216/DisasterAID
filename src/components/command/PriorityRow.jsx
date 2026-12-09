@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import SeverityMeter from '../common/SeverityMeter.jsx'
 import IncidentRef from '../common/IncidentRef.jsx'
 import SosBadge from '../common/SosBadge.jsx'
+import TrustFlag from '../common/TrustFlag.jsx'
 
 const SEV_TONE = { critical: '#D94B45', high: '#E77B45', medium: '#D8A54A', low: '#8A9B8F' }
 
@@ -33,11 +34,21 @@ export default function PriorityRow({ incident, active, onClick }) {
       </span>
       <div className="min-w-0 flex-1">
         <div className="text-[13px] text-ink capitalize truncate">{incident.category} · {incident.address || '—'}</div>
-        <div className="mt-0.5 flex items-center gap-3">
+        <div className="mt-0.5 flex items-center gap-3 flex-wrap">
           <IncidentRef value={incident.ref.replace(/^EMR-\d{4}-/, '')} kind="EMR" />
           <span className="coord">{timeAgo(incident.createdAt)}</span>
           <SosBadge submittedVia={incident.submittedVia} size="xs" />
+          <TrustFlag trust={incident.aiAnalysis?.trust} variant="chip" />
         </div>
+        {incident.aiAnalysis?.trust && incident.aiAnalysis.trust.verdict !== 'genuine' &&
+         incident.aiAnalysis.trust.reasons?.[0] && (
+          <div className="mt-1 text-[11.5px] text-ink-mut truncate">
+            <span className={incident.aiAnalysis.trust.verdict === 'likely_fake' ? 'text-critical' : 'text-medium'}>
+              Why:
+            </span>{' '}
+            {incident.aiAnalysis.trust.reasons[0]}
+          </div>
+        )}
       </div>
       <div className="shrink-0 flex items-center gap-2">
         <SeverityMeter level={sev} showLabel={false} />

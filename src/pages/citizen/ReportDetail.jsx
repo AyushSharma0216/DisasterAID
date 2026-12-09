@@ -52,6 +52,7 @@ export default function ReportDetail() {
 
   const ai = report.aiAnalysis || {}
   const curIdx = Math.max(0, PIPELINE.findIndex(p => p.k === report.status))
+  const terminal = report.status === 'resolved' || report.status === 'rejected'
 
   return (
     <div className="px-6 lg:px-10 py-10 max-w-6xl">
@@ -122,11 +123,11 @@ export default function ReportDetail() {
             <ol className="mt-4 relative pl-6">
               <span className="absolute left-[9px] top-2 bottom-2 w-px bg-hair" />
               {PIPELINE.map((p, i) => {
-                const done = i < curIdx
-                const active = i === curIdx
+                const done = terminal ? i <= curIdx : i < curIdx
+                const active = !terminal && i === curIdx
                 return (
-                  <li key={p.k} className="relative py-2.5 pl-2">
-                    <span className="absolute -left-[0px] top-[14px] w-4 h-4 rounded-full grid place-items-center bg-base">
+                  <li key={p.k} className="relative py-2.5 pl-5">
+                    <span className="absolute -left-[3px] top-[14px] w-4 h-4 rounded-full grid place-items-center bg-base ring-2 ring-base">
                       {done
                         ? <CheckCircle2 className="w-4 h-4 text-resolved" />
                         : active

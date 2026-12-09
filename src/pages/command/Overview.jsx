@@ -33,10 +33,22 @@ export default function Overview() {
   useSocketEvent('incident:created', ({ ref, category, aiAnalysis, address, submittedVia }) => {
     const sev = aiAnalysis?.severity || 'medium'
     const isSos = submittedVia === 'sos'
+    const trust = aiAnalysis?.trust
+    const flagged = trust && trust.verdict !== 'genuine'
+    let title, tone
+    if (flagged) {
+      title = trust.verdict === 'likely_fake' ? `Flagged fake · ${category}` : `Suspicious · ${category}`
+      tone  = trust.verdict === 'likely_fake' ? 'critical' : 'medium'
+    } else if (isSos) {
+      title = `SOS · ${category}`; tone = 'critical'
+    } else {
+      title = `New ${category} · ${sev}`; tone = sev
+    }
+    const whyBit = flagged && trust.reasons?.[0] ? ` — ${trust.reasons[0]}` : ''
     pushToast({
-      tone: isSos ? 'critical' : sev,
-      title: isSos ? `SOS · ${category}` : `New ${category} · ${sev}`,
-      body: `${ref} · ${address || 'location pending'}`,
+      tone,
+      title,
+      body: `${ref} · ${address || 'location pending'}${whyBit}`,
     })
     setPulseRef(ref); setTimeout(() => setPulseRef(null), 2200)
     refresh()

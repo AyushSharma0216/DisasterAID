@@ -65,10 +65,18 @@ def detect_fake(
         "Rules:\n"
         "- likely_fake: description is unrelated/gibberish/joke/off-topic, OR image clearly contradicts the claim "
         "(e.g. category=fire + image shows cartoon characters + description talks about bananas)\n"
-        "- suspicious: one signal looks off but could be a confused but real reporter\n"
+        "- suspicious: ONE specific signal looks off but could still be a confused but real reporter\n"
         "- genuine: description plausibly describes the claimed category; image (if present) matches or is uninformative\n"
-        "- A short real-sounding description with no image is usually genuine.\n"
-        "- Reasons MUST be concrete (e.g. 'description mentions bananas, not fire', 'image shows Spider-Man collage, not a fire scene'). No generic fluff."
+        "- A short real-sounding description with no image is 'genuine' — short doesn't mean fake.\n"
+        "- Panic language ('drowning', 'help asap', 'people might die') in an otherwise coherent emergency is 'genuine' — people in real emergencies panic.\n"
+        "\n"
+        "REASONS are MANDATORY if verdict is not 'genuine'. Each reason must quote or paraphrase a specific "
+        "phrase from the description or describe exactly what is in the image. Examples:\n"
+        "- GOOD: 'description mentions bananas, not fire'\n"
+        "- GOOD: 'image shows Spider-Man collage, not a fire scene'\n"
+        "- BAD: 'unclear', 'could be fake', 'needs review', 'vague'  ← these are useless, never use them\n"
+        "\n"
+        "If you cannot name a specific problem, the verdict is 'genuine'."
     )
 
     # Multimodal call if we have an image, else text-only
@@ -99,10 +107,30 @@ def detect_fake(
     except Exception:
         conf = 0.5
     conf = max(0.0, min(1.0, conf))
+
     reasons = parsed.get("reasons") or []
     if isinstance(reasons, str):
         reasons = [reasons]
-    reasons = [str(r)[:160] for r in reasons[:4]]
+    # Drop blanks and keep up to 4 concrete reasons.
+    reasons = [str(r).strip()[:160] for r in reasons if str(r).strip()][:4]
+
+    # Honesty guards — if the model flagged something without evidence or
+    # with near-zero confidence, treat it as genuine. A "suspicious" tag with
+    # no concrete reason is noise and wastes dispatcher attention.
+    if verdict != "genuine":
+        if not reasons:
+            return {"verdict": "genuine", "confidence": conf, "reasons": []}
+        if conf < 0.4:
+            return {"verdict": "genuine", "confidence": conf, "reasons": []}
+        # For 'suspicious' specifically, require at least one reason that
+        # actually cites the report content (not generic hedging).
+        if verdict == "suspicious":
+            generic = {"vague", "unclear", "needs review", "could be real", "unsure"}
+            specific = [r for r in reasons if not any(g in r.lower() for g in generic)]
+            if not specific:
+                return {"verdict": "genuine", "confidence": conf, "reasons": []}
+            reasons = specific
+
     return {"verdict": verdict, "confidence": round(conf, 3), "reasons": reasons}
 
 

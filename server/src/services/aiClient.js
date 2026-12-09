@@ -29,7 +29,7 @@ function publicise(urls = []) {
 }
 
 /** Returns an aiAnalysis object matching the Mongoose schema shape. */
-export async function analyzeReport({ description, hintedCategory, hintedSeverity, imageUrls = [] }) {
+export async function analyzeReport({ description, hintedCategory, hintedSeverity, imageUrls = [], address = '' }) {
   const up = await isUp()
   if (up) {
     try {
@@ -43,6 +43,7 @@ export async function analyzeReport({ description, hintedCategory, hintedSeverit
           hinted_category: hintedCategory || null,
           hinted_severity: hintedSeverity || '',
           image_urls: publicise(imageUrls),
+          address: address || null,
         }),
         signal: ctrl.signal,
       })

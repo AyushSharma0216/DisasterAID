@@ -129,18 +129,25 @@ def classify_category(text: str, hinted: str | None = None) -> Tuple[str, float]
     model = _load_model()
     q = model.encode(text, convert_to_tensor=True, normalize_embeddings=True)
     label, conf = _best_match(q, _prototype_embeddings("category", CATEGORY_PROTOTYPES))
-    # If the reporter hinted a category, boost its confidence if it was close.
+    # Reporter hint is a tiebreaker only — if it's clearly a different thing we
+    # still trust the model. No artificial confidence floor here (the old code
+    # forced ≥70% whenever a user picked something, which lied to dispatchers).
     if hinted and hinted in CATEGORY_PROTOTYPES:
         proto = _prototype_embeddings("category", CATEGORY_PROTOTYPES)
         from sentence_transformers import util
         hinted_score = float(util.cos_sim(q, proto[hinted])[0].max())
         hinted_conf = max(0.0, min(1.0, (hinted_score + 1) / 2))
+        # Only swap to the hinted category if the model's top pick is close.
         if hinted_conf > conf - 0.08:
-            return hinted, round(max(hinted_conf, 0.7), 3)
+            return hinted, round(hinted_conf, 3)
     return label, conf
 
 
 def classify_severity(text: str, hinted: str | None = "") -> Tuple[str, float]:
+    """MiniLM fallback. The real severity call now goes through
+    severity_judge.judge_severity() (Gemini). This runs only when Gemini is
+    unavailable, so keep it honest — no auto-escalation.
+    """
     text = (text or "").strip()
     if not text:
         return (hinted or "medium"), 0.5
@@ -148,10 +155,13 @@ def classify_severity(text: str, hinted: str | None = "") -> Tuple[str, float]:
     q = model.encode(text, convert_to_tensor=True, normalize_embeddings=True)
     label, conf = _best_match(q, _prototype_embeddings("severity", SEVERITY_PROTOTYPES))
 
+    # Blend reporter hint — can both raise AND lower by one step when model is
+    # unsure. A reporter who picks "low" on site usually knows it's small.
     order = ["low", "medium", "high", "critical"]
-    # reporter severity hint can only RAISE severity, never lower it
-    if hinted and hinted in order and order.index(hinted) > order.index(label):
-        return hinted, round(min(conf + 0.05, 0.95), 3)
+    if hinted and hinted in order and conf < 0.75:
+        mi, hi = order.index(label), order.index(hinted)
+        if abs(mi - hi) <= 1:   # only accept a 1-step disagreement
+            return hinted, round((conf + 0.5) / 2, 3)
     return label, conf
 
 

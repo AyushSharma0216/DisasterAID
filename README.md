@@ -8,12 +8,15 @@ Built as a capstone project — MERN + Python FastAPI + Google Gemini.
 
 ## What makes it interesting
 
-- **Multi-model AI pipeline** — MiniLM for fast text classification, CLIP-free zero-shot image analysis, Gemini 3.5 Flash Lite for summaries, image verdict, fake-report detection and a live safety chatbot.
-- **Fake-report defence** — Gemini cross-checks description + claimed category + image together. If a citizen files `category=fire` with a Spider-Man photo and description "I love banana", the report is flagged `likely_fake`, priority is damped automatically, and a red banner is shown only to the authority (not to the citizen — no feedback loop for repeat fakers).
+- **Multi-model AI pipeline** — MiniLM for fast text classification, Gemini 3.5 Flash Lite for severity judgement, incident summaries, fake-report detection and a live safety chatbot. Each stage has a rule-based fallback, so nothing hard-fails without network.
+- **Honest severity + priority** — severity goes through Gemini with an explicit "when in doubt pick LOWER" rubric; priority uses a rebalanced `SEV_BASE` table (low=10, medium=30, high=55, critical=78) with small adjustments for keywords/media/urgency. Replaced a flat `40 + sev×14` formula that inflated everything to critical.
+- **Fake-report defence with reasons** — Gemini cross-checks description + claimed category + image together. A verdict of `suspicious` or `likely_fake` is only kept if Gemini can cite concrete reasons from the content ("description mentions bananas, not fire", "image shows Spider-Man collage, not a fire scene"). Honesty guards downgrade to `genuine` when there are no specific reasons, when confidence < 40%, or when reasons are generic hedges. Priority is damped automatically when kept; the reason is surfaced on the queue row, map popup, all-incidents list, Overview toast and Inspector panel.
+- **Reporter contact built in** — every incident shows the reporter's name, warning count, clickable email (`mailto:`) and phone (`tel:`), plus a *Full profile* button that opens the full `UserDetailDrawer` (contact + copy buttons, warning history, every report they've ever filed, SOS count, moderation actions) without leaving the incident.
 - **One-tap SOS** — panic button fires a critical-severity report with GPS only, rendered as a pulsing red `SOS` chip across every authority view.
 - **Progressive moderation** — authorities issue warnings to citizens; 3 warnings = auto-ban; banned users are kicked from their live sockets immediately and shown a block screen on next login. Authorities can unban with a fresh slate.
 - **Live notifications** — persistent inbox (last 50) + pulsing red bell for citizens; every status change, warning, ban and restore lands as a toast and as a bell entry. When a warning or ban is issued from an incident inspector, the related EMR ticket id is embedded in the notification.
 - **Map discipline** — only `verified`, `assigned` and `in_progress` reports are ever drawn as pins. Submitted/analyzed/rejected/resolved are hidden so the live ops map is always a true active-emergency board, not a dump.
+- **Asymmetric transparency** — authorities see confidence scores, priority, fake verdict, model version. Citizens see none of that: knowing you were flagged as fake just teaches repeat fakers how to pass. Resolved incidents show every pipeline step as a green check on the citizen's report page.
 
 ---
 
@@ -45,12 +48,14 @@ Built as a capstone project — MERN + Python FastAPI + Google Gemini.
 
 | Stage | Model | Job |
 |---|---|---|
-| Text classification | `all-MiniLM-L6-v2` (local, 22M params) | Category + severity with confidence scores |
-| Image verdict | Gemini vision | One-line description: *"Visible flames on 2nd floor, no fire brigade on scene"* |
-| Summary | Gemini text | 15-word dispatch headline |
-| **Fake detection** | Gemini multimodal | Cross-check description + category + image together → `genuine / suspicious / likely_fake` with structured reasons |
-| Priority | heuristic scoring | `40 + severity×14 + keywords×2 + media×2 + image_boost×4`, damped for fake/suspicious verdicts |
+| Text classification | `all-MiniLM-L6-v2` (local, 22M params) | Category + severity baseline with confidence scores (no artificial floor) |
+| **Severity judgement** | Gemini text | Re-evaluate severity against an explicit rubric that says "when in doubt pick LOWER", with examples of language that lowers ("small", "already contained") vs raises ("trapped", "spreading"). Returns `severity`, `confidence`, `reasoning`, `urgent_flag`. Falls back to MiniLM severity on network failure. |
+| Summary | Gemini text | One-line dispatch headline grounded in the actual street address |
+| **Fake detection** | Gemini multimodal | Cross-check description + category + image together → `genuine / suspicious / likely_fake` with mandatory concrete reasons. Honesty guards downgrade to `genuine` when reasons are empty, confidence < 0.4, or reasons are generic hedges ("vague", "unclear"). |
+| Priority | heuristic scoring | `SEV_BASE[severity] + min(keywords,5)×2 + min(media,3)×2 + (image_boost ? 5 : 0) + (urgent_flag ? 10 : 0)`, damped ×0.35–×0.7 for fake/suspicious verdicts, clamped `[0,100]` |
 | Safety chatbot | Gemini text | Live Q&A for citizens on `/app/safety` |
+
+**`SEV_BASE` baseline:** `low=10, medium=30, high=55, critical=78`. Observed real spread after the rebalance: tiny puddle ~5, small put-out fire ~14, rising water ~57, visible collapse ~84, mass fire with trapped people ~94.
 
 Every Gemini call has a graceful fallback — the app degrades to MiniLM-only if the API is unreachable, so nothing hard-fails.
 
@@ -67,12 +72,12 @@ Every Gemini call has a graceful fallback — the app degrades to MiniLM-only if
 - Profile page: stats, warnings (if any), password change
 
 ### Authority / Dispatcher (`/command`)
-- Overview — live priority queue, ops map, recent activity
+- Overview — live priority queue, ops map, recent activity, fake-flag toasts with reason inline
 - Full map — all active (verified+) incidents
-- All incidents — searchable table with status filters
+- All incidents — searchable table with status filters; trust chip + reason line replace the description preview when flagged
 - **Citizens** — moderation table, click any row → full detail drawer with their reports, warnings history, and warn / ban / unban actions
 - Analytics — response times, categories, trends
-- Incident inspector — verify, reject, assign, status, severity/priority overrides, and `Warn reporter` / `Ban reporter` buttons that pre-fill the EMR ref
+- Incident inspector — verify, reject, assign, status, severity/priority overrides, `Warn reporter` / `Ban reporter` buttons that pre-fill the EMR ref, and a **Reporter card** with clickable email/phone and a one-click *Full profile* drawer
 - Profile — lifetime dispatch stats + recent activity log
 
 ### Admin (`/admin`)
@@ -226,9 +231,11 @@ capstone/
 │       ├── routes/analyze.py
 │       └── services/
 │           ├── text_classifier.py
+│           ├── severity_judge.py   # Gemini severity with "pick lower when unsure" rubric
 │           ├── gemini_client.py
-│           ├── fake_detector.py
-│           └── summariser.py
+│           ├── fake_detector.py    # multimodal, with empty-reasons honesty guards
+│           ├── priority.py         # SEV_BASE-driven score
+│           └── summariser.py       # grounded in the real address
 ├── server/                # Node + Express + Mongoose + Socket.IO
 │   └── src/
 │       ├── models/        # User, EmergencyReport, Team
@@ -239,8 +246,8 @@ capstone/
 └── src/                   # React (Vite + TailwindCSS)
     ├── components/
     │   ├── citizen/CitizenShell.jsx
-    │   ├── command/CommandShell.jsx · OpsMap.jsx · PriorityRow.jsx
-    │   ├── common/        # NotificationBell, AccountListener, SosBadge, ToastHost, …
+    │   ├── command/       # CommandShell · OpsMap · PriorityRow · UserDetailDrawer
+    │   ├── common/        # NotificationBell, AccountListener, SosBadge, TrustFlag, ToastHost, …
     │   └── map/           # MapPicker, NearbyMap, YouHere
     ├── pages/
     │   ├── citizen/       # CitizenHome, ReportEmergency, SOS, MyReports, ReportDetail, Nearby, Safety, Profile
@@ -254,12 +261,35 @@ capstone/
 
 ## Team & division (viva)
 
-A clean 4-way split for team defence:
+A clean 4-way split for team defence — each module is independent enough for one person to own end-to-end, with clear seams between them:
 
-1. **Citizen flow** — report form, SOS, my reports, nearby, safety chatbot, profile, notification bell
-2. **Authority flow** — overview, inspector, all incidents, full map, analytics, profile, moderation
-3. **AI service** — MiniLM classifier, Gemini client (text + vision + fake detector), priority scoring, summariser
-4. **Backend + sockets + moderation** — Node API, Mongo models, JWT, Socket.IO rooms, warn/ban pipeline
+### Module 1 — Citizen Experience
+- Pages: `src/pages/citizen/*`, `src/pages/auth/*`
+- Components: `NearbyMap`, `NotificationBell`, `AccountListener`, `SeverityMeter`
+- State: `store/auth.js`, `store/notifications.js`
+- Ships: SOS, report form, live status timeline with green checkmarks on resolved, personal inbox, banned-user lockout UX, profile editing
+
+### Module 2 — Authority Command Center
+- Pages: `src/pages/command/*`
+- Components: `src/components/command/*` — OpsMap, PriorityRow, UserDetailDrawer, ActionModal, ModerateReporter
+- Ships: live priority queue + map, Incident Inspector with AI summary & overrides, status transitions, assignment, moderation (warn/ban/unban), reporter contact card, live SOS/fake toasts
+
+### Module 3 — Backend & Realtime Platform
+- `server/src/routes/`, `models/`, `middleware/`, `sockets/`, `services/aiClient.js`
+- Ships: JWT + httpOnly refresh, `403 account_blocked` flow, 2dsphere geospatial index, progressive moderation (`disconnectSockets(true)` kick), socket event fan-out, Multer upload pipeline, Nominatim reverse-geocoding, bridge to the AI service
+
+### Module 4 — AI Intelligence Pipeline
+- `ai-service/app/routes/analyze.py`, `app/services/*`
+- `text_classifier.py` · `severity_judge.py` · `fake_detector.py` · `summariser.py` · `priority.py` · `gemini_client.py`
+- Ships: honest severity (no 70% floor hack), fake detection with mandatory concrete reasons, priority dampening for flagged reports, Gemini + MiniLM fallback chain, graceful timeouts, model-version transparency string
+
+### Seams between modules (contracts to write first)
+| Boundary | Contract | Owner |
+|---|---|---|
+| M1 ↔ M3 | REST `/api/reports`, `/api/auth/*`, `/api/notifications` | M3 |
+| M2 ↔ M3 | REST `/api/incidents/*`, `/api/users/*` + Socket.IO events | M3 |
+| M3 ↔ M4 | HTTP `POST /analyze`, `/similarity`, `/summarise` | M4 |
+| Any ↔ realtime | Socket.IO room names (`role:authority`, `citizen:{id}`, `incident:{ref}`) & payload shape | M3 |
 
 ---
 
