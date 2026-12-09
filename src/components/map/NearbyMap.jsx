@@ -2,6 +2,7 @@
 import { useEffect } from 'react'
 import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet'
 import { teardropIcon } from './leafletIcons.js'
+import YouHere from './YouHere.jsx'
 
 function Fit({ reports, centre }) {
   const map = useMap()
@@ -36,6 +37,7 @@ export default function NearbyMap({ reports = [], centre = [19.0760, 72.8777], c
           attribution='&copy; OpenStreetMap'
         />
         <Fit reports={reports} centre={centre} />
+        <YouHere />
         {reports.map(r => {
           const c = r.location?.coordinates
           if (!c) return null

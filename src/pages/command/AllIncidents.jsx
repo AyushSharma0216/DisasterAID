@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, Search } from 'lucide-react'
 import SeverityMeter from '../../components/common/SeverityMeter.jsx'
 import IncidentRef from '../../components/common/IncidentRef.jsx'
+import SosBadge from '../../components/common/SosBadge.jsx'
 import { Empty, RowSkeleton } from '../../components/common/StateFrames.jsx'
 import { incidentsApi } from '../../services/incidentsApi.js'
 
@@ -68,6 +69,7 @@ function Row({ r }) {
           <div className="flex items-center gap-3">
             <span className="capitalize text-[13.5px] text-ink truncate">{r.category}</span>
             <IncidentRef value={r.ref.replace(/^EMR-\d{4}-/, '')} kind="EMR" />
+            <SosBadge submittedVia={r.submittedVia} size="xs" />
           </div>
           <div className="mt-1 coord truncate">{r.description?.slice(0, 80) || '—'}</div>
         </div>

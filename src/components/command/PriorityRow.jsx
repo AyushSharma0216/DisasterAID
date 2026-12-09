@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import SeverityMeter from '../common/SeverityMeter.jsx'
 import IncidentRef from '../common/IncidentRef.jsx'
+import SosBadge from '../common/SosBadge.jsx'
 
 const SEV_TONE = { critical: '#D94B45', high: '#E77B45', medium: '#D8A54A', low: '#8A9B8F' }
 
@@ -35,6 +36,7 @@ export default function PriorityRow({ incident, active, onClick }) {
         <div className="mt-0.5 flex items-center gap-3">
           <IncidentRef value={incident.ref.replace(/^EMR-\d{4}-/, '')} kind="EMR" />
           <span className="coord">{timeAgo(incident.createdAt)}</span>
+          <SosBadge submittedVia={incident.submittedVia} size="xs" />
         </div>
       </div>
       <div className="shrink-0 flex items-center gap-2">

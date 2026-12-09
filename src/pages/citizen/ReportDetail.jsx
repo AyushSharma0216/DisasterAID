@@ -69,13 +69,7 @@ export default function ReportDetail() {
             {report.category} · {report.address || 'Unknown location'}
           </div>
         </div>
-        <div className="flex items-center gap-4">
-          <SeverityMeter level={ai.severity || 'medium'} />
-          <div className="text-right">
-            <div className="label text-ink-faint">Priority</div>
-            <div className="font-display italic text-high text-[36px] leading-none mt-1">{ai.priorityScore ?? '—'}</div>
-          </div>
-        </div>
+        <SeverityMeter level={ai.severity || 'medium'} />
       </div>
 
       <div className="mt-8 grid lg:grid-cols-[1.4fr_1fr] gap-5">
@@ -84,10 +78,9 @@ export default function ReportDetail() {
           <div className="panel p-5 md:p-6">
             <div className="label text-ink-faint">Summary</div>
             <p className="mt-2 text-[14px] text-ink leading-relaxed">{ai.summary || report.description}</p>
-            <div className="mt-5 grid grid-cols-3 gap-3 border-t border-hair pt-5">
-              <Field label="Category" value={ai.category || report.category} meta={`${Math.round((ai.categoryConfidence||0)*100)}%`} />
-              <Field label="Severity" value={ai.severity} meta={`${Math.round((ai.severityConfidence||0)*100)}%`} />
-              <Field label="Nearby" value={`${ai.nearbyCount ?? 0}`} meta="same-type · 1.5 km" />
+            <div className="mt-5 grid grid-cols-2 gap-3 border-t border-hair pt-5">
+              <Field label="Category" value={ai.category || report.category} />
+              <Field label="Severity" value={ai.severity} />
             </div>
           </div>
 

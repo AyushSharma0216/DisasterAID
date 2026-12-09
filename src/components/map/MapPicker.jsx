@@ -190,7 +190,7 @@ export default function MapPicker({ coords, onChange, defaultCentre = [19.0760, 
         )}
         {myCoords && (
           <div className="absolute bottom-3 right-3 z-[500] inline-flex items-center gap-2 px-3 py-1.5 bg-base/80 backdrop-blur rounded-[2px] border border-hair text-[10.5px] text-ink">
-            <span className="w-1.5 h-1.5 rounded-full bg-resolved" /> You
+            <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#4285F4' }} /> You are here
           </div>
         )}
       </div>

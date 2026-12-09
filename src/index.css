@@ -167,18 +167,18 @@ html { scroll-behavior: smooth; }
   background: #0D0E10;
 }
 
-/* "You" marker */
+/* "You are here" marker — Google-Maps-style blue dot with pulsing halo */
 .dai-you {
   width: 16px; height: 16px;
-  background: #579875;
+  background: #4285F4;
   border-radius: 50%;
-  border: 3px solid #0D0E10;
-  box-shadow: 0 0 0 4px rgba(87,152,117,0.3);
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(66,133,244,0.4), 0 2px 6px rgba(0,0,0,0.4);
   transform: translate(-50%,-50%);
   position: relative;
 }
 .dai-you::before {
-  content: ''; position: absolute; inset: -10px;
-  border-radius: 50%; background: rgba(87,152,117,0.2);
+  content: ''; position: absolute; inset: -14px;
+  border-radius: 50%; background: rgba(66,133,244,0.25);
   animation: pulseRing 2.4s cubic-bezier(0.2,0.9,0.3,1) infinite;
 }

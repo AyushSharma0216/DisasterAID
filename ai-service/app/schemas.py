@@ -7,6 +7,12 @@ class AnalyzeRequest(BaseModel):
     hinted_severity: Optional[str] = ""
     image_urls: List[str] = Field(default_factory=list)
 
+class TrustVerdict(BaseModel):
+    verdict: str                      # "genuine" | "suspicious" | "likely_fake"
+    confidence: float
+    reasons: List[str]
+
+
 class AnalyzeResponse(BaseModel):
     category: str
     category_confidence: float
@@ -17,6 +23,8 @@ class AnalyzeResponse(BaseModel):
     priority_score: int
     model_version: str
     used_image: bool
+    image_verdict: Optional[str] = None       # Gemini's description of the photo
+    trust: Optional[TrustVerdict] = None      # Fake-report detection verdict
 
 class SimilarityCandidate(BaseModel):
     ref: str

@@ -34,7 +34,7 @@ export async function analyzeReport({ description, hintedCategory, hintedSeverit
   if (up) {
     try {
       const ctrl = new AbortController()
-      const t = setTimeout(() => ctrl.abort(), 12000)
+      const t = setTimeout(() => ctrl.abort(), 25000)
       const res = await fetch(`${env.AI_SERVICE_URL}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-API-Key': env.AI_SERVICE_KEY },
@@ -58,6 +58,8 @@ export async function analyzeReport({ description, hintedCategory, hintedSeverit
         keywords: b.keywords || [],
         priorityScore: b.priority_score,
         modelVersion: b.model_version,
+        imageVerdict: b.image_verdict || null,
+        trust: b.trust || null,
         processedAt: new Date(),
       }
     } catch (e) {

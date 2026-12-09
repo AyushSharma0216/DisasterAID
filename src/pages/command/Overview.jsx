@@ -30,11 +30,12 @@ export default function Overview() {
   }
   useEffect(() => { refresh() }, [])
 
-  useSocketEvent('incident:created', ({ ref, category, aiAnalysis, address }) => {
+  useSocketEvent('incident:created', ({ ref, category, aiAnalysis, address, submittedVia }) => {
     const sev = aiAnalysis?.severity || 'medium'
+    const isSos = submittedVia === 'sos'
     pushToast({
-      tone: sev,
-      title: `New ${category} · ${sev}`,
+      tone: isSos ? 'critical' : sev,
+      title: isSos ? `SOS · ${category}` : `New ${category} · ${sev}`,
       body: `${ref} · ${address || 'location pending'}`,
     })
     setPulseRef(ref); setTimeout(() => setPulseRef(null), 2200)

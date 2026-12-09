@@ -12,6 +12,10 @@ import MyReports from './pages/citizen/MyReports.jsx'
 import ReportDetail from './pages/citizen/ReportDetail.jsx'
 import Nearby from './pages/citizen/Nearby.jsx'
 import Safety from './pages/citizen/Safety.jsx'
+import SOS from './pages/citizen/SOS.jsx'
+import Profile from './pages/citizen/Profile.jsx'
+import AuthorityProfile from './pages/command/Profile.jsx'
+import UsersModeration from './pages/command/UsersModeration.jsx'
 import CommandShell from './components/command/CommandShell.jsx'
 import Overview from './pages/command/Overview.jsx'
 import FullMap from './pages/command/FullMap.jsx'
@@ -24,6 +28,7 @@ import RoleRoute from './routes/RoleRoute.jsx'
 import { useAuth } from './store/auth.js'
 import { useSocket } from './services/socket.js'
 import ToastHost from './components/common/ToastHost.jsx'
+import AccountListener from './components/common/AccountListener.jsx'
 
 export default function App() {
   const bootstrap = useAuth(s => s.bootstrap)
@@ -33,6 +38,7 @@ export default function App() {
   return (
     <>
     <ToastHost />
+    <AccountListener />
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/platform" element={<Platform />} />
@@ -47,10 +53,12 @@ export default function App() {
       }>
         <Route index element={<CitizenHome />} />
         <Route path="report" element={<ReportEmergency />} />
+        <Route path="sos" element={<SOS />} />
         <Route path="reports" element={<MyReports />} />
         <Route path="reports/:ref" element={<ReportDetail />} />
         <Route path="nearby" element={<Nearby />} />
         <Route path="safety" element={<Safety />} />
+        <Route path="profile" element={<Profile />} />
       </Route>
 
       <Route path="/command" element={
@@ -61,6 +69,8 @@ export default function App() {
         <Route path="incidents"         element={<AllIncidents />} />
         <Route path="incidents/:ref"    element={<IncidentInspector />} />
         <Route path="analytics"         element={<Analytics />} />
+        <Route path="profile"           element={<AuthorityProfile />} />
+        <Route path="users"             element={<UsersModeration />} />
       </Route>
       <Route path="/admin/*" element={
         <AuthRoute><RoleRoute roles={['admin']}><AdminHome /></RoleRoute></AuthRoute>

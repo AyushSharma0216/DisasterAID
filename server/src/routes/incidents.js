@@ -36,6 +36,31 @@ router.get('/', async (req, res) => {
   res.json({ incidents })
 })
 
+// GET /api/incidents/my-actions — stats for authority profile
+router.get('/my-actions', async (req, res) => {
+  const uid = req.user._id
+  const agg = await EmergencyReport.aggregate([
+    { $unwind: '$statusHistory' },
+    { $match: { 'statusHistory.byUserId': uid } },
+    { $group: { _id: '$statusHistory.status', count: { $sum: 1 } } },
+  ])
+  const by = {}
+  for (const r of agg) by[r._id] = r.count
+  const recent = await EmergencyReport.find({ 'statusHistory.byUserId': uid })
+    .sort({ updatedAt: -1 }).limit(10)
+    .select('ref category status updatedAt').lean()
+  res.json({
+    actions: {
+      verified:    by.verified    || 0,
+      rejected:    by.rejected    || 0,
+      assigned:    by.assigned    || 0,
+      in_progress: by.in_progress || 0,
+      resolved:    by.resolved    || 0,
+    },
+    recent,
+  })
+})
+
 router.get('/queue', async (req, res) => {
   const limit = Math.min(50, Number(req.query.limit) || 20)
   const incidents = await EmergencyReport.find({ status: { $nin: ['resolved','rejected'] } })

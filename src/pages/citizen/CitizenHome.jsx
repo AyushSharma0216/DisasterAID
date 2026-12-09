@@ -5,16 +5,28 @@ import SeverityMeter from '../../components/common/SeverityMeter.jsx'
 import IncidentRef from '../../components/common/IncidentRef.jsx'
 import NearbyMap from '../../components/map/NearbyMap.jsx'
 import { reportsApi } from '../../services/reportsApi.js'
+import { getCurrentLocation } from '../../services/locationApi.js'
 import { useAuth } from '../../store/auth.js'
+
+const FALLBACK_CENTRE = { lat: 19.0760, lng: 72.8777 }
 
 export default function CitizenHome() {
   const user = useAuth(s => s.user)
   const [mine, setMine] = useState([])
   const [nearby, setNearby] = useState([])
+  const [centre, setCentre] = useState(FALLBACK_CENTRE)
   useEffect(() => {
     reportsApi.mine().then(r => setMine(r.reports || [])).catch(() => {})
-    reportsApi.nearby({ lng: 72.8777, lat: 19.0760, radiusKm: 15 })
-      .then(r => setNearby(r.reports || [])).catch(() => {})
+    ;(async () => {
+      let c = FALLBACK_CENTRE
+      try {
+        const g = await getCurrentLocation()
+        c = { lat: g.coords[0], lng: g.coords[1] }
+        setCentre(c)
+      } catch { /* permission denied → Mumbai */ }
+      reportsApi.nearby({ lng: c.lng, lat: c.lat, radiusKm: 15 })
+        .then(r => setNearby(r.reports || [])).catch(() => {})
+    })()
   }, [])
 
   const active = mine.filter(r => r.status !== 'resolved')
@@ -58,7 +70,7 @@ export default function CitizenHome() {
           </div>
         </Link>
 
-        <Link to="/app/report" className="group relative bg-critical/10 border border-critical/40 rounded-[4px] p-6 overflow-hidden hover:bg-critical/15 transition-colors">
+        <Link to="/app/sos" className="group relative bg-critical/10 border border-critical/40 rounded-[4px] p-6 overflow-hidden hover:bg-critical/15 transition-colors">
           <div className="flex items-start justify-between gap-4">
             <div>
               <div className="flex items-center gap-3 label text-critical">
@@ -68,7 +80,7 @@ export default function CitizenHome() {
                 One-tap SOS
               </div>
               <p className="mt-2 text-[13px] text-ink-mut max-w-xs">
-                Share your live location and a brief note. Dispatch is notified immediately.
+                Hold the button. GPS, severity and an optional note go to dispatch — AI classifies the rest. No form.
               </p>
               <div className="mt-6 inline-flex items-center gap-2 text-[13px] text-critical">
                 Trigger SOS <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
@@ -102,7 +114,7 @@ export default function CitizenHome() {
               Open full map <Map className="w-3.5 h-3.5" />
             </Link>
           </div>
-          <NearbyMap reports={nearby} className="h-[260px] mx-5 mb-5" />
+          <NearbyMap reports={nearby} centre={[centre.lat, centre.lng]} className="h-[260px] mx-5 mb-5" />
         </section>
       </div>
 
@@ -137,9 +149,6 @@ function MyReportRow({ r }) {
         </div>
         <div className="shrink-0 text-right">
           <div className="font-mono text-[10.5px] tracking-widest uppercase text-ink-mut">{r.status}</div>
-          {r.aiAnalysis?.priorityScore != null && (
-            <div className="font-display italic text-high text-[18px] leading-none mt-0.5">{r.aiAnalysis.priorityScore}</div>
-          )}
         </div>
       </div>
     </Link>

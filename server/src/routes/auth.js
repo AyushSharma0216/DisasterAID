@@ -49,7 +49,14 @@ router.post('/register', requireDb, validate(registerSchema), async (req, res) =
 router.post('/login', requireDb, validate(loginSchema), async (req, res) => {
   const { email, password } = req.body
   const user = await User.findOne({ email }).select('+passwordHash')
-  if (!user || user.status !== 'active') return res.status(401).json({ error: 'invalid_credentials' })
+  if (!user) return res.status(401).json({ error: 'invalid_credentials' })
+  if (user.status === 'suspended') {
+    return res.status(403).json({
+      error: 'account_blocked',
+      reason: user.suspensionReason || 'Repeated violations of reporting guidelines.',
+      at:     user.suspendedAt,
+    })
+  }
   const ok = await user.verifyPassword(password)
   if (!ok) return res.status(401).json({ error: 'invalid_credentials' })
 
@@ -86,6 +93,33 @@ router.post('/logout', (req, res) => {
 // GET /api/auth/me
 router.get('/me', requireAuth, async (req, res) => {
   res.json({ user: req.user.toPublic() })
+})
+
+// PATCH /api/auth/me — update own profile (name, phone, region)
+const profileUpdate = z.object({
+  name:        z.string().min(2).max(80).trim().optional(),
+  phoneNumber: z.string().max(20).optional(),
+  region:      z.string().max(40).optional(),
+})
+router.patch('/me', requireAuth, requireDb, validate(profileUpdate), async (req, res) => {
+  const u = await User.findByIdAndUpdate(req.user._id, req.body, { new: true })
+  if (!u) return res.status(404).json({ error: 'not_found' })
+  res.json({ user: u.toPublic() })
+})
+
+// POST /api/auth/change-password
+const pwChange = z.object({
+  currentPassword: passwordSchema,
+  newPassword:     passwordSchema,
+})
+router.post('/change-password', requireAuth, requireDb, validate(pwChange), async (req, res) => {
+  const u = await User.findById(req.user._id).select('+passwordHash')
+  if (!u) return res.status(404).json({ error: 'not_found' })
+  const ok = await u.verifyPassword(req.body.currentPassword)
+  if (!ok) return res.status(401).json({ error: 'invalid_current_password' })
+  await u.setPassword(req.body.newPassword)
+  await u.save()
+  res.json({ ok: true })
 })
 
 export default router

@@ -70,6 +70,26 @@ export function emitIncidentUpdated(incident, meta = {}) {
   room?.emit('incident:updated', { incident: slim(incident), meta })
 }
 
+/** Fired when an authority issues a warning to a user. */
+export function emitAccountWarning(userId, payload) {
+  to(`citizen:${String(userId)}`)?.emit('account:warning', payload)
+}
+
+/** Fired when a user is banned. The client auto-logs out. */
+export function emitAccountBanned(userId, payload) {
+  const i = getIO()
+  if (!i) return
+  const room = `citizen:${String(userId)}`
+  i.to(room).emit('account:banned', payload)
+  // Kick every live socket in that room so the ban takes effect immediately.
+  i.in(room).disconnectSockets(true)
+}
+
+/** Fired when a user is unbanned (lets them know they can sign in again). */
+export function emitAccountRestored(userId, payload) {
+  to(`citizen:${String(userId)}`)?.emit('account:restored', payload)
+}
+
 // Keep payloads small — the client refetches detail when it needs full data.
 function slim(d) {
   const o = d.toObject ? d.toObject() : d
@@ -84,6 +104,7 @@ function slim(d) {
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
     reporterId: o.reporterId,
+    submittedVia: o.submittedVia,
     aiAnalysis: o.aiAnalysis,
     statusHistory: (o.statusHistory || []).slice(-3),
   }

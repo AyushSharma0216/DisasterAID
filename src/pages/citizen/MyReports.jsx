@@ -110,7 +110,7 @@ function Row({ r }) {
         </div>
         <div className="coord truncate md:text-ink-mut">{r.address || '—'}</div>
         <div><span className="font-mono text-[10.5px] tracking-widest uppercase text-ink-mut">{r.status}</span></div>
-        <div className="text-right font-display italic text-high text-[18px] leading-none">{r.aiAnalysis?.priorityScore ?? '—'}</div>
+        <div />
         <ArrowRight className="w-3.5 h-3.5 text-ink-faint justify-self-end" />
       </div>
     </Link>

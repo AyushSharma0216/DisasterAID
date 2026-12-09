@@ -8,7 +8,8 @@ export async function requireAuth(req, res, next) {
   try {
     const payload = verifyAccess(token)
     const user = await User.findById(payload.sub)
-    if (!user || user.status !== 'active') return res.status(401).json({ error: 'unauthenticated' })
+    if (!user) return res.status(401).json({ error: 'unauthenticated' })
+    if (user.status === 'suspended') return res.status(403).json({ error: 'account_blocked', reason: user.suspensionReason || '' })
     req.user = user
     next()
   } catch {

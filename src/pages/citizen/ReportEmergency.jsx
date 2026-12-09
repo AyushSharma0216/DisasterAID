@@ -381,19 +381,12 @@ function ResultView({ report, onReset }) {
               {copied && <span className="coord text-resolved">copied</span>}
             </div>
           </div>
-          <div className="flex items-center gap-4">
-            <SeverityMeter level={ai.severity || 'medium'} />
-            <div className="text-right">
-              <div className="label text-ink-faint">Priority</div>
-              <div className="font-display italic text-high text-[36px] leading-none mt-1">{ai.priorityScore ?? '—'}</div>
-            </div>
-          </div>
+          <SeverityMeter level={ai.severity || 'medium'} />
         </div>
 
-        <div className="mt-6 grid md:grid-cols-3 gap-4">
-          <Field label="Detected category" value={<span className="capitalize">{ai.category}</span>} meta={`${Math.round((ai.categoryConfidence||0)*100)}% confidence`} />
-          <Field label="Severity" value={<span className="capitalize">{ai.severity}</span>} meta={`${Math.round((ai.severityConfidence||0)*100)}% confidence`} />
-          <Field label="Nearby same-type" value={`${ai.nearbyCount ?? 0} in 1.5 km`} meta="within past window" />
+        <div className="mt-6 grid md:grid-cols-2 gap-4">
+          <Field label="Category" value={<span className="capitalize">{ai.category}</span>} />
+          <Field label="Severity" value={<span className="capitalize">{ai.severity}</span>} />
         </div>
 
         <div className="mt-6 panel-tight p-4">
@@ -401,32 +394,18 @@ function ResultView({ report, onReset }) {
           <p className="text-[13.5px] text-ink leading-relaxed">{ai.summary}</p>
         </div>
 
-        <div className="mt-6 grid md:grid-cols-2 gap-4">
-          <div className="panel-tight p-4">
-            <div className="label text-ink-faint">Location</div>
-            <div className="mt-1 text-[13px]">{report.address || '—'}</div>
-            {report.location?.coordinates && (
-              <div className="mt-1 coord">
-                {report.location.coordinates[1].toFixed(5)}° N · {report.location.coordinates[0].toFixed(5)}° E
-              </div>
-            )}
-          </div>
-          <div className="panel-tight p-4">
-            <div className="label text-ink-faint">Signals</div>
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              {(ai.keywords || []).length === 0 && <span className="coord">—</span>}
-              {(ai.keywords || []).map(k => (
-                <span key={k} className="font-mono text-[10.5px] px-1.5 py-0.5 border border-hair rounded-[2px] text-ink-mut">{k}</span>
-              ))}
+        <div className="mt-6 panel-tight p-4">
+          <div className="label text-ink-faint">Location</div>
+          <div className="mt-1 text-[13px]">{report.address || '—'}</div>
+          {report.location?.coordinates && (
+            <div className="mt-1 coord">
+              {report.location.coordinates[1].toFixed(5)}° N · {report.location.coordinates[0].toFixed(5)}° E
             </div>
-          </div>
+          )}
         </div>
 
-        <div className="mt-6 flex items-center justify-between text-ink-faint">
-          <div className="font-mono text-[10.5px] tracking-wide">
-            Model · {ai.modelVersion || 'stub-v1'} · processed {ai.processedAt ? new Date(ai.processedAt).toLocaleTimeString('en-IN', { hour12: false }) : '—'} IST
-          </div>
-          <CoordinateLabel lat={19.0760} lng={72.8777} label="OPS · Mumbai" />
+        <div className="mt-6 text-[12px] text-ink-mut leading-relaxed">
+          Dispatch has been notified. You will receive status updates on this page as responders act.
         </div>
       </div>
 

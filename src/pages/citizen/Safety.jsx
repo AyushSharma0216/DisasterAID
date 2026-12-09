@@ -1,4 +1,5 @@
 import { Waves, Flame, Mountain, Activity, Building2, Car } from 'lucide-react'
+import SafetyChat from '../../components/citizen/SafetyChat.jsx'
 
 const GUIDES = [
   {
@@ -95,7 +96,20 @@ export default function Safety() {
         Short, practical actions for the most common emergencies. Not a substitute for official guidance — dial 112 in India.
       </p>
 
-      <div className="mt-10 space-y-5">
+      <div className="mt-10">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-8 h-px bg-high" />
+          <div className="label text-ink-mut">Ask the assistant</div>
+        </div>
+        <SafetyChat />
+      </div>
+
+      <div className="mt-12 flex items-center gap-3 mb-4">
+        <div className="w-8 h-px bg-high" />
+        <div className="label text-ink-mut">Field guides</div>
+      </div>
+
+      <div className="space-y-5">
         {GUIDES.map(({ Icon, title, kicker, dos, donts }) => (
           <article key={title} className="panel p-6 md:p-7 grid md:grid-cols-[180px_1fr_1fr] gap-6">
             <div>

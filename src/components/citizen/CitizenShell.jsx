@@ -1,11 +1,15 @@
 import { useState, useEffect } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { Siren, LayoutDashboard, FilePlus2, FileClock, Map, BookOpen, LogOut, Menu, X } from 'lucide-react'
+import { Siren, LayoutDashboard, FilePlus2, FileClock, Map, BookOpen, LogOut, Menu, X, UserCircle2 } from 'lucide-react'
 import Logo from '../brand/Logo.jsx'
 import StatusPill from '../common/StatusPill.jsx'
 import LiveIndicator from '../common/LiveIndicator.jsx'
 import CoordinateLabel from '../common/CoordinateLabel.jsx'
 import { useAuth } from '../../store/auth.js'
+import { getCurrentLocation, reverseGeocode } from '../../services/locationApi.js'
+import NotificationBell from '../common/NotificationBell.jsx'
+
+const FALLBACK = { lat: 19.0760, lng: 72.8777, label: 'Mumbai · MH-07' }
 
 const LINKS = [
   { to: '/app',          label: 'Dashboard',         Icon: LayoutDashboard, end: true },
@@ -21,7 +25,24 @@ export default function CitizenShell() {
   const nav = useNavigate()
   const [open, setOpen] = useState(false)
   const [now, setNow] = useState(new Date())
+  const [loc, setLoc] = useState(FALLBACK)
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t) }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const g = await getCurrentLocation()
+        const [lat, lng] = g.coords
+        const rev = await reverseGeocode(lat, lng).catch(() => null)
+        const addr = rev?.short || `${lat.toFixed(4)}°, ${lng.toFixed(4)}°`
+        if (!cancelled) setLoc({ lat, lng, label: addr })
+      } catch {
+        // permission denied or no GPS — keep the Mumbai fallback
+      }
+    })()
+    return () => { cancelled = true }
+  }, [])
 
   return (
     <div className="min-h-screen bg-base text-ink flex flex-col">
@@ -43,8 +64,13 @@ export default function CitizenShell() {
           </span>
           <LiveIndicator />
           <StatusPill tone="resolved">Session</StatusPill>
-          <Link to="/app/report" className="btn-critical !h-9 !px-3 !text-[12px]">
+          <Link to="/app/sos" className="btn-critical !h-9 !px-3 !text-[12px]">
             <Siren className="w-3.5 h-3.5" /> SOS
+          </Link>
+          <NotificationBell />
+          <Link to="/app/profile" className="btn-ghost !h-9 !px-2.5" title={user?.name || 'Profile'}>
+            <UserCircle2 className="w-3.5 h-3.5" />
+            <span className="hidden md:inline max-w-[90px] truncate">{user?.name?.split(' ')[0] || 'Profile'}</span>
           </Link>
           <button onClick={() => { logout(); nav('/') }} className="btn-ghost !h-9 !px-2.5" title="Sign out">
             <LogOut className="w-3.5 h-3.5" />
@@ -76,7 +102,7 @@ export default function CitizenShell() {
             <div className="mt-1 text-[13px] text-ink">{user?.name}</div>
             <div className="mt-0.5 font-mono text-[11px] text-ink-faint">{user?.email}</div>
             <div className="mt-5">
-              <CoordinateLabel lat={19.0760} lng={72.8777} label="Mumbai · MH-07" />
+              <CoordinateLabel lat={loc.lat} lng={loc.lng} label={loc.label} stacked />
             </div>
           </div>
         </aside>

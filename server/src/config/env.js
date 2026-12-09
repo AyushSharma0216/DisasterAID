@@ -13,4 +13,8 @@ export const env = {
   AI_SERVICE_URL: process.env.AI_SERVICE_URL || '',
   AI_SERVICE_KEY: process.env.AI_SERVICE_KEY || 'dev-ai-service-key',
   AI_PUBLIC_BASE: process.env.AI_PUBLIC_BASE || 'http://127.0.0.1:4000',
+
+  // Gemini — used directly by Node for the citizen safety chatbot.
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
+  GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
 }

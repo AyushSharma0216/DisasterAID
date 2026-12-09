@@ -6,6 +6,7 @@ disciplined template.
 from __future__ import annotations
 from typing import List, Optional
 from ..config import settings
+from . import gemini_client
 
 
 def template_summary(description: str, category: str, severity: str, location: Optional[str] = None) -> str:
@@ -56,8 +57,25 @@ def llm_summary(reports: List[str], category: Optional[str], severity: Optional[
         return None
 
 
+def gemini_summary(reports: List[str], category: Optional[str], severity: Optional[str], location: Optional[str]) -> Optional[str]:
+    if not gemini_client.available():
+        return None
+    joined = "\n- ".join(reports[:12])
+    prompt = (
+        "You write one-line incident briefs for disaster dispatchers. "
+        "Return ONE sentence, 18 words max, no preamble, no quotes.\n"
+        f"Category: {category or 'unknown'}. Severity: {severity or 'unknown'}. "
+        f"Location: {location or 'unknown'}.\n"
+        f"Reports:\n- {joined}"
+    )
+    return gemini_client.generate_text(prompt, max_tokens=80, temperature=0.3)
+
+
 def summarise(reports: List[str], category: Optional[str] = None, severity: Optional[str] = None, location: Optional[str] = None) -> tuple[str, str]:
-    """Returns (summary, model_version)."""
+    """Returns (summary, model_version). Preference: Gemini → Claude → template."""
+    text = gemini_summary(reports, category, severity, location)
+    if text:
+        return text, "gemini-2.0-flash"
     text = llm_summary(reports, category, severity, location)
     if text:
         return text, "claude-haiku-4-5"

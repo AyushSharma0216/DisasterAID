@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Header
 from ..schemas import AnalyzeRequest, AnalyzeResponse
 from ..config import settings
-from ..services import text_classifier, clip_classifier
+from ..services import text_classifier, clip_classifier, gemini_client, fake_detector
 from ..services.priority import priority_score
 from ..services.summariser import summarise
 
@@ -66,11 +66,53 @@ def analyze(req: AnalyzeRequest):
             seen.add(k); kw_out.append(k)
     kw_out = kw_out[:8]
 
-    score = priority_score(sev, keyword_hits=len(kw_out), media_count=len(req.image_urls), image_boost=used_image)
+    # Gemini vision — one short description/verification of the first image
+    image_verdict: str | None = None
+    used_gemini_vision = False
+    if req.image_urls and gemini_client.available():
+        prompt = (
+            "Look at this emergency report photo. In under 25 words, describe what you see "
+            f"and say whether it matches the reporter's claim of a '{cat}' incident. "
+            "No preamble. If the image is unclear or empty, say 'unclear image'."
+        )
+        image_verdict = gemini_client.analyze_image_url(req.image_urls[0], prompt)
+        used_gemini_vision = bool(image_verdict)
+        if used_gemini_vision:
+            used_image = True
+
+    # Fake-report detection — Gemini cross-checks description, category, image
+    trust = None
+    if gemini_client.available():
+        img_for_fake = req.image_urls[0] if req.image_urls else None
+        trust = fake_detector.detect_fake(
+            description=text,
+            claimed_category=req.hinted_category or cat,
+            image_url=img_for_fake,
+        )
+
+    # If fake-detector says likely_fake, dampen the priority score so it doesn't
+    # jump the queue. Authority still sees it, just not at the top.
+    base_score = priority_score(sev, keyword_hits=len(kw_out), media_count=len(req.image_urls), image_boost=used_image)
+    if trust and trust["verdict"] == "likely_fake":
+        base_score = max(10, int(base_score * 0.35))
+    elif trust and trust["verdict"] == "suspicious":
+        base_score = max(20, int(base_score * 0.7))
+    score = base_score
 
     summary, summary_version = summarise([text], category=cat, severity=sev, location=None)
 
-    mv = f"{settings.model_version}{'+clip' if used_image else ''}{'+'+summary_version.split('-')[0] if summary_version != 'template-v1' else ''}"
+    parts = [settings.model_version]
+    if used_image and not used_gemini_vision:
+        parts.append("clip")
+    if used_gemini_vision:
+        parts.append("gemini-vision")
+    if summary_version == "gemini-2.0-flash":
+        parts.append("gemini-sum")
+    elif summary_version == "claude-haiku-4-5":
+        parts.append("claude-sum")
+    if trust:
+        parts.append("gemini-trust")
+    mv = "+".join(parts)
 
     return AnalyzeResponse(
         category=cat,
@@ -82,4 +124,6 @@ def analyze(req: AnalyzeRequest):
         priority_score=score,
         model_version=mv,
         used_image=used_image,
+        image_verdict=image_verdict,
+        trust=trust,
     )

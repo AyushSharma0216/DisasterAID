@@ -50,6 +50,12 @@ const EmergencyReportSchema = new mongoose.Schema({
     priorityScore:      Number,
     nearbyCount:        Number,
     modelVersion:       String,
+    imageVerdict:       String,
+    trust: {
+      verdict:    { type: String, enum: ['genuine','suspicious','likely_fake'] },
+      confidence: Number,
+      reasons:    [String],
+    },
     processedAt:        Date,
   },
 

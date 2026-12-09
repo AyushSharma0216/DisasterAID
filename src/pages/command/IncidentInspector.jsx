@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { useState as useReactState } from 'react'
 import {
   ArrowLeft, Hash, CheckCircle2, X, Sliders, UserCog,
-  Image as ImageIcon,
+  Image as ImageIcon, ShieldAlert, AlertTriangle, ShieldOff, Loader2,
 } from 'lucide-react'
+import { api } from '../../services/apiClient.js'
+import { pushToast } from '../../components/common/ToastHost.jsx'
 import SeverityMeter from '../../components/common/SeverityMeter.jsx'
+import SosBadge from '../../components/common/SosBadge.jsx'
 import CoordinateLabel from '../../components/common/CoordinateLabel.jsx'
 import OpsMap from '../../components/command/OpsMap.jsx'
 import { Loading } from '../../components/common/StateFrames.jsx'
@@ -70,6 +74,7 @@ export default function IncidentInspector() {
           <div className="label text-ink-faint">Reference</div>
           <div className="mt-1 flex items-center gap-2 font-mono text-[18px]">
             <Hash className="w-4 h-4 text-high" /> {inc.ref}
+            <SosBadge submittedVia={inc.submittedVia} />
           </div>
           <div className="mt-3 text-[26px] md:text-[32px] tracking-display font-medium capitalize leading-[1.1]">
             {inc.category} · {inc.address || 'Unknown location'}
@@ -100,8 +105,49 @@ export default function IncidentInspector() {
         )}
         <AssignControl incident={inc} busy={busy} onSave={team => action(() => incidentsApi.assign(inc.ref, team))} />
         <StatusControl incident={inc} busy={busy} onSave={s => action(() => incidentsApi.status(inc.ref, s))} />
+        {inc.reporterId && (
+          <ModerateReporter reporterId={inc.reporterId} ref_={inc.ref} />
+        )}
         {err && <span className="coord text-critical ml-auto">{err}</span>}
       </div>
+
+      {/* Fake-report banner (above everything else when flagged) */}
+      {ai.trust && ai.trust.verdict !== 'genuine' && (
+        <div className={`mt-6 panel p-5 border ${
+          ai.trust.verdict === 'likely_fake'
+            ? 'border-critical/60 bg-critical/8'
+            : 'border-medium/60 bg-medium/8'
+        }`}>
+          <div className="flex items-start gap-3">
+            {ai.trust.verdict === 'likely_fake'
+              ? <ShieldAlert className="w-5 h-5 text-critical shrink-0 mt-0.5" />
+              : <AlertTriangle className="w-5 h-5 text-medium shrink-0 mt-0.5" />}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className={`label ${ai.trust.verdict === 'likely_fake' ? 'text-critical' : 'text-medium'}`}>
+                  {ai.trust.verdict === 'likely_fake' ? 'Likely fake report' : 'Suspicious — needs human review'}
+                </span>
+                <span className="font-mono text-[10px] tracking-widest text-ink-faint">
+                  {Math.round((ai.trust.confidence || 0) * 100)}% · GEMINI
+                </span>
+              </div>
+              {ai.trust.reasons?.length > 0 && (
+                <ul className="mt-2 space-y-1 text-[13px] text-ink">
+                  {ai.trust.reasons.map((r, i) => (
+                    <li key={i} className="flex gap-2">
+                      <span className={ai.trust.verdict === 'likely_fake' ? 'text-critical' : 'text-medium'}>·</span>
+                      {r}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="mt-3 text-[11.5px] text-ink-mut">
+                Priority was automatically dampened. If this is genuine after your review, use Override to restore the score.
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="mt-6 grid lg:grid-cols-[1.4fr_1fr] gap-5">
         {/* LEFT — AI + overrides + description */}
@@ -120,6 +166,15 @@ export default function IncidentInspector() {
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {ai.keywords.map(k => <span key={k} className="font-mono text-[10.5px] px-1.5 py-0.5 border border-hair rounded-[2px] text-ink-mut">{k}</span>)}
                 </div>
+              </div>
+            )}
+            {ai.imageVerdict && (
+              <div className="mt-5 pt-5 border-t border-hair">
+                <div className="label text-ink-faint flex items-center gap-2">
+                  Image verdict
+                  <span className="font-mono text-[9.5px] text-high tracking-widest">GEMINI</span>
+                </div>
+                <p className="mt-2 text-[13.5px] text-ink leading-relaxed">{ai.imageVerdict}</p>
               </div>
             )}
           </div>
@@ -155,7 +210,7 @@ export default function IncidentInspector() {
               <div className="label text-ink-faint">Location</div>
               <CoordinateLabel lat={inc.location?.coordinates?.[1]} lng={inc.location?.coordinates?.[0]} />
             </div>
-            <OpsMap incidents={[inc]} className="h-[240px] border-0 rounded-none"
+            <OpsMap incidents={[inc]} showAll className="h-[240px] border-0 rounded-none"
                     centre={[inc.location?.coordinates?.[1], inc.location?.coordinates?.[0]]} showHazard={false} />
           </div>
 
@@ -275,5 +330,82 @@ function StatusControl({ incident, busy, onSave }) {
       className="h-9 bg-graphite border border-hair rounded-[3px] px-3 text-[13px] text-ink-mut focus:outline-none focus:border-high/60">
       {STAT.map(s => <option key={s} value={s}>{s}</option>)}
     </select>
+  )
+}
+
+// Opens a small modal that pre-fills the current EMR ref so the warning / ban
+// explicitly names the ticket it's issued against.
+function ModerateReporter({ reporterId, ref_ }) {
+  const [mode, setMode] = useReactState(null) // 'warn' | 'ban' | null
+  const [reason, setReason] = useReactState('')
+  const [busy, setBusy] = useReactState(false)
+
+  async function submit(e) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      const body = { reason, relatedRef: ref_ }
+      if (mode === 'warn') {
+        const r = await api.post(`/users/${reporterId}/warn`, body)
+        pushToast({
+          tone: r.autoBanned ? 'critical' : 'medium',
+          title: r.autoBanned ? 'Reporter auto-banned' : `Warning sent (${r.warningCount}/${r.warningLimit})`,
+          body: `Tied to ${ref_}.`,
+        })
+      } else {
+        await api.post(`/users/${reporterId}/ban`, body)
+        pushToast({ tone: 'critical', title: 'Reporter banned', body: `Tied to ${ref_}.` })
+      }
+      setMode(null); setReason('')
+    } catch (e2) {
+      pushToast({ tone: 'critical', title: 'Action failed', body: e2.body?.error || e2.message })
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <>
+      <button onClick={() => setMode('warn')} className="btn-ghost !h-9 !px-2.5 !text-[12px] border-medium/40 text-medium" title="Warn reporter">
+        <AlertTriangle className="w-3.5 h-3.5" /> Warn reporter
+      </button>
+      <button onClick={() => setMode('ban')} className="btn-ghost !h-9 !px-2.5 !text-[12px] border-critical/40 text-critical" title="Ban reporter">
+        <ShieldOff className="w-3.5 h-3.5" /> Ban reporter
+      </button>
+      {mode && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm grid place-items-center p-4"
+             onClick={() => !busy && setMode(null)}>
+          <form onClick={e => e.stopPropagation()} onSubmit={submit}
+            className="panel w-full max-w-[460px] p-6 space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="label text-ink-faint">Moderation</div>
+                <div className="mt-0.5 font-display text-[22px] tracking-display">
+                  {mode === 'warn' ? 'Warn reporter' : 'Ban reporter'}
+                </div>
+              </div>
+              <button type="button" onClick={() => setMode(null)} className="text-ink-faint hover:text-ink"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="panel-tight p-3 text-[12.5px]">
+              <span className="text-ink-faint">Related ticket · </span>
+              <span className="font-mono text-high">{ref_}</span>
+              <div className="coord mt-1">This id is prefixed to the reason so the user sees exactly which report caused it.</div>
+            </div>
+            <div>
+              <label className="label">Reason</label>
+              <textarea className="input mt-1.5 !h-auto !py-2" rows={3}
+                value={reason} onChange={e => setReason(e.target.value)}
+                placeholder={mode === 'warn' ? 'e.g. Attached photo clearly unrelated to the described emergency.' : 'e.g. Repeat malicious reporter.'} />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button type="button" onClick={() => setMode(null)} disabled={busy} className="btn-ghost !h-9 !px-3">Cancel</button>
+              <button type="submit" disabled={busy || reason.trim().length < 3}
+                className={`btn !h-9 !px-3 ${mode === 'ban' ? 'bg-critical' : 'bg-medium'} text-base`}>
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : (mode === 'warn' ? <AlertTriangle className="w-4 h-4" /> : <ShieldOff className="w-4 h-4" />)}
+                {mode === 'warn' ? 'Send warning' : 'Ban reporter'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
   )
 }

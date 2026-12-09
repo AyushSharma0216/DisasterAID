@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, List, Map as MapIcon, BarChart3, Shield, LogOut, Bell } from 'lucide-react'
+import { LayoutDashboard, List, Map as MapIcon, BarChart3, Shield, LogOut, Bell, UserCircle2, Users as UsersIcon } from 'lucide-react'
 import Logo from '../brand/Logo.jsx'
 import StatusPill from '../common/StatusPill.jsx'
 import LiveIndicator from '../common/LiveIndicator.jsx'
@@ -10,6 +10,7 @@ const LINKS = [
   { to: '/command',             label: 'Overview',      Icon: LayoutDashboard, end: true },
   { to: '/command/map',         label: 'Full map',      Icon: MapIcon },
   { to: '/command/incidents',   label: 'All incidents', Icon: List },
+  { to: '/command/users',       label: 'Citizens',      Icon: UsersIcon },
   { to: '/command/analytics',   label: 'Analytics',     Icon: BarChart3 },
 ]
 
@@ -70,6 +71,10 @@ export default function CommandShell() {
             <LiveIndicator />
             <StatusPill tone="resolved">Session</StatusPill>
             <button className="btn-ghost !h-8 !px-2.5" title="Notifications"><Bell className="w-3.5 h-3.5" /></button>
+            <Link to="/command/profile" className="btn-ghost !h-8 !px-2.5" title={user?.name || 'Profile'}>
+              <UserCircle2 className="w-3.5 h-3.5" />
+              <span className="hidden md:inline max-w-[100px] truncate">{user?.name?.split(' ')[0] || 'Profile'}</span>
+            </Link>
             <button onClick={() => { logout(); nav('/') }} className="btn-ghost !h-8 !px-2.5" title="Sign out">
               <LogOut className="w-3.5 h-3.5" />
             </button>

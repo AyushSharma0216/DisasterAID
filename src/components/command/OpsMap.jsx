@@ -2,6 +2,7 @@
 import { useEffect } from 'react'
 import { Circle, MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet'
 import { teardropIcon } from '../map/leafletIcons.js'
+import YouHere from '../map/YouHere.jsx'
 
 function Fit({ incidents, centre, follow }) {
   const map = useMap()
@@ -23,15 +24,23 @@ function Fit({ incidents, centre, follow }) {
   return null
 }
 
+// Only verified / assigned / in_progress reports appear as map pins.
+// submitted & analyzed = pre-triage noise, rejected = not an emergency,
+// resolved = closed. Pass showAll to bypass (single-pin inspector view).
+const MAP_VISIBLE = new Set(['verified', 'assigned', 'in_progress'])
+
 export default function OpsMap({
   incidents = [], centre = [19.0760, 72.8777], follow,
   selectedRef, onSelect, className = '', showHazard = true,
+  showAll = false,
 }) {
+  const visible = showAll ? incidents : incidents.filter(r => MAP_VISIBLE.has(r.status))
   return (
     <div className={`relative rounded-[3px] border border-hair overflow-hidden ${className}`}>
       <MapContainer center={centre} zoom={11} scrollWheelZoom className="w-full h-full">
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; OpenStreetMap' />
-        <Fit incidents={incidents} centre={centre} follow={follow} />
+        <Fit incidents={visible} centre={centre} follow={follow} />
+        <YouHere />
 
         {/* Ambient hazard zone pulse at Mumbai city centre */}
         {showHazard && (
@@ -40,7 +49,7 @@ export default function OpsMap({
           />
         )}
 
-        {incidents.map(r => {
+        {visible.map(r => {
           const c = r.location?.coordinates; if (!c) return null
           const [lng, lat] = c
           const sev = r.aiAnalysis?.severity || 'medium'
@@ -53,7 +62,12 @@ export default function OpsMap({
             >
               <Popup>
                 <div className="min-w-[200px]">
-                  <div className="label !text-ink-faint">{r.ref}</div>
+                  <div className="flex items-center gap-2">
+                    <div className="label !text-ink-faint">{r.ref}</div>
+                    {r.submittedVia === 'sos' && (
+                      <span className="font-mono text-[9.5px] px-1.5 py-0.5 bg-critical/15 border border-critical/50 text-critical rounded-[2px]">SOS</span>
+                    )}
+                  </div>
                   <div className="text-[13px] mt-0.5 capitalize">{r.category} · {sev}</div>
                   <div className="text-[11px] opacity-80 mt-1">{r.address || '—'}</div>
                   <div className="mt-2 text-[11px]"><b>Priority {r.aiAnalysis?.priorityScore ?? '—'}</b> · {r.status}</div>

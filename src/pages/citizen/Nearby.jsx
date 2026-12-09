@@ -83,7 +83,7 @@ export default function Nearby() {
                     <div className="text-[13.5px] text-ink capitalize truncate">{r.category}</div>
                     <IncidentRef value={r.ref.replace(/^EMR-\d{4}-/, '')} kind="EMR" />
                   </div>
-                  <div className="font-display italic text-high text-[18px] leading-none">{r.aiAnalysis?.priorityScore ?? '—'}</div>
+                  <div className="font-mono text-[10.5px] tracking-widest uppercase text-ink-mut capitalize">{r.aiAnalysis?.severity || ''}</div>
                 </div>
                 <div className="mt-1 coord truncate">{r.address || '—'}</div>
               </div>

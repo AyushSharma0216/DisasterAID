@@ -20,6 +20,7 @@ export const useAuth = create((set, get) => ({
   status: 'idle',     // idle | loading | error
   error: null,
   initialised: false,
+  bannedNotice: null, // {reason, by, at} after forced logout — shown on /auth/login
 
   isAuthed: () => !!get().accessToken && !!get().user,
   hasRole:  (role) => get().user?.role === role,
@@ -33,7 +34,11 @@ export const useAuth = create((set, get) => ({
         body: JSON.stringify({ email, password }),
       })
       const body = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(body.error || 'login_failed')
+      if (!res.ok) {
+        const err = new Error(body.error || 'login_failed')
+        err.body = body
+        throw err
+      }
       const next = { user: body.user, accessToken: body.accessToken, status: 'idle', error: null }
       set(next); persist(next)
       return body.user
@@ -42,6 +47,15 @@ export const useAuth = create((set, get) => ({
       throw e
     }
   },
+
+  // Called when the server tells us the account has been banned. Clears all
+  // local state so the ban takes effect immediately without a page reload.
+  forceLogout({ reason = '', by = '' } = {}) {
+    const next = { user: null, accessToken: null, status: 'idle', error: null, bannedNotice: { reason, by, at: new Date().toISOString() } }
+    set(next); persist({ user: null, accessToken: null })
+  },
+
+  clearBanNotice() { set({ bannedNotice: null }) },
 
   async register({ name, email, phoneNumber, password, region }) {
     set({ status: 'loading', error: null })
@@ -77,6 +91,32 @@ export const useAuth = create((set, get) => ({
       set(next); persist(next)
       return false
     }
+  },
+
+  async updateProfile(patch) {
+    const token = get().accessToken
+    const res = await fetch(BASE + '/auth/me', {
+      method: 'PATCH', credentials: 'include',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(patch),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.error || 'update_failed')
+    const next = { user: body.user }
+    set(next); persist({ ...get(), ...next })
+    return body.user
+  },
+
+  async changePassword({ currentPassword, newPassword }) {
+    const token = get().accessToken
+    const res = await fetch(BASE + '/auth/change-password', {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.error || 'change_failed')
+    return true
   },
 
   async logout() {

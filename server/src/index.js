@@ -12,6 +12,8 @@ import reportsRouter from './routes/reports.js'
 import uploadsRouter from './routes/uploads.js'
 import incidentsRouter from './routes/incidents.js'
 import analyticsRouter from './routes/analytics.js'
+import chatRouter from './routes/chat.js'
+import usersRouter from './routes/users.js'
 import { notFound, errorHandler } from './middleware/error.js'
 import { UPLOAD_DIR } from './middleware/uploadLocal.js'
 import { initSockets } from './sockets/index.js'
@@ -29,6 +31,7 @@ app.get('/api/health', (req, res) => {
     ok: true,
     db: dbReady(),
     aiUrl: env.AI_SERVICE_URL || null,
+    chat: Boolean(env.GEMINI_API_KEY),
     time: new Date().toISOString()
   })
 })
@@ -38,6 +41,8 @@ app.use('/api/reports', reportsRouter)
 app.use('/api/uploads', uploadsRouter)
 app.use('/api/incidents', incidentsRouter)
 app.use('/api/analytics', analyticsRouter)
+app.use('/api/chat', chatRouter)
+app.use('/api/users', usersRouter)
 
 // Serve uploaded media
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d', fallthrough: false }))

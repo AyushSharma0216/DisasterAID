@@ -109,6 +109,28 @@ router.get('/mine', requireAuth, requireRole('citizen','admin'), requireDb, asyn
   res.json({ reports })
 })
 
+// GET /api/reports/mine/stats — aggregate counts for citizen profile
+router.get('/mine/stats', requireAuth, requireDb, async (req, res) => {
+  const agg = await EmergencyReport.aggregate([
+    { $match: { reporterId: req.user._id } },
+    { $group: {
+      _id: null,
+      total:       { $sum: 1 },
+      verified:    { $sum: { $cond: [{ $in: ['$status', ['verified','assigned','in_progress','resolved']] }, 1, 0] } },
+      resolved:    { $sum: { $cond: [{ $eq: ['$status', 'resolved'] }, 1, 0] } },
+      rejected:    { $sum: { $cond: [{ $eq: ['$status', 'rejected'] }, 1, 0] } },
+      pending:     { $sum: { $cond: [{ $in: ['$status', ['submitted','analyzed']] }, 1, 0] } },
+      sos:         { $sum: { $cond: [{ $eq: ['$submittedVia', 'sos'] }, 1, 0] } },
+    } },
+  ])
+  const first = await EmergencyReport.findOne({ reporterId: req.user._id })
+    .sort({ createdAt: 1 }).select('createdAt').lean()
+  res.json({
+    stats: agg[0] || { total: 0, verified: 0, resolved: 0, rejected: 0, pending: 0, sos: 0 },
+    firstReportAt: first?.createdAt || null,
+  })
+})
+
 // GET /api/reports/nearby?lng=&lat=&radiusKm=
 router.get('/nearby', requireAuth, requireDb, async (req, res) => {
   const lng = parseFloat(req.query.lng), lat = parseFloat(req.query.lat)
@@ -117,7 +139,9 @@ router.get('/nearby', requireAuth, requireDb, async (req, res) => {
     return res.status(400).json({ error: 'invalid_coords' })
   }
   const reports = await EmergencyReport.find({
-    status: { $ne: 'resolved' },
+    // Citizens only see reports authority has at least verified. Unverified /
+    // rejected / resolved are hidden to prevent panic from fake or stale claims.
+    status: { $in: ['verified', 'assigned', 'in_progress'] },
     location: {
       $near: { $geometry: { type: 'Point', coordinates: [lng, lat] }, $maxDistance: radiusKm * 1000 }
     }
